@@ -98,7 +98,7 @@ Logikanya ada di `backend/app/personal.py` dan seluruhnya kode biasa, tanpa mode
 
 Naskah ini memakai `JOB_SOURCE=sample`.
 
-1. Di beranda, tekan **Coba dengan CV contoh**. Kartu Karier terisi dan mendapat cap "Terbaca".
+1. Jawab lima pertanyaan perkenalan (muncul sekali untuk pengguna baru). Di beranda, tekan **Coba dengan CV contoh**. Kartu Karier terisi dan mendapat cap "Terbaca".
 2. Periksa ringkasan jawaban perkenalan, lalu tekan **Cari pekerjaan**. Tunjukkan "cocok untuk Anda" dan urutannya. Buka **Lihat alasan** pada satu lowongan untuk menunjukkan rincian skor.
 3. Centang 2 sampai 3 lowongan, lalu tekan **Simulasikan**. Dengan `ALL_FEATURES_FREE=false`, layar pembayaran simulasi muncul lebih dulu.
 4. Geser gaji atau jam kerja, lalu jalani ceritanya.
