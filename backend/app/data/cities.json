@@ -1,0 +1,50 @@
+{
+ "Jakarta": {
+  "rent": 2200000,
+  "living": 3300000,
+  "transport": 600000,
+  "commute_minutes": 60
+ },
+ "Tangerang": {
+  "rent": 1700000,
+  "living": 2900000,
+  "transport": 600000,
+  "commute_minutes": 55
+ },
+ "Bogor": {
+  "rent": 1200000,
+  "living": 2500000,
+  "transport": 450000,
+  "commute_minutes": 35
+ },
+ "Bandung": {
+  "rent": 1300000,
+  "living": 2600000,
+  "transport": 400000,
+  "commute_minutes": 35
+ },
+ "Yogyakarta": {
+  "rent": 950000,
+  "living": 2100000,
+  "transport": 300000,
+  "commute_minutes": 25
+ },
+ "Surabaya": {
+  "rent": 1500000,
+  "living": 2700000,
+  "transport": 450000,
+  "commute_minutes": 35
+ },
+ "Semarang": {
+  "rent": 1100000,
+  "living": 2300000,
+  "transport": 350000,
+  "commute_minutes": 25
+ },
+ "Denpasar": {
+  "rent": 1700000,
+  "living": 2900000,
+  "transport": 400000,
+  "commute_minutes": 30
+ }
+}
