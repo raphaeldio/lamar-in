@@ -30,6 +30,10 @@ class Profile(BaseModel):
     phone: Short = ""
     city: Short = ""
     education: Short = ""
+    birth: Annotated[str, Field(max_length=200, description="Tempat dan tanggal lahir")] = ""
+    gender: Annotated[str, Field(max_length=200, description="Jenis kelamin, hanya bila tertulis")] = ""
+    address: Annotated[str, Field(max_length=300, description="Alamat lengkap")] = ""
+    marital_status: Annotated[str, Field(max_length=200, description="Status perkawinan, hanya bila tertulis")] = ""
     years_experience: Annotated[float, Field(ge=0, le=60)] = 0
     skills: Annotated[list[Skill], Field(max_length=60)] = []
     experiences: Annotated[list[Experience], Field(max_length=30)] = []
@@ -42,6 +46,20 @@ class JobQuery(BaseModel):
     city: Annotated[str, Field(max_length=60)] = ""
     work_mode: Literal["", "onsite", "hybrid", "remote"] = ""
     min_salary: Annotated[int, Field(ge=0, le=1_000_000_000)] = 0
+
+
+class Posting(BaseModel):
+    """Isi iklan yang ditempel pengguna. Dirapikan dan diperiksa di services.posting."""
+    title: str = ""
+    company: str = ""
+    city: str = ""
+    work_mode: Literal["", "onsite", "hybrid", "remote"] = ""
+    salary_min: int | None = None
+    salary_max: int | None = None
+    min_years: int | None = None
+    skills: list[str] = []
+    credentials: list[str] = []
+    email: str = ""
 
 
 class JobScore(BaseModel):
@@ -57,6 +75,13 @@ class JobScore(BaseModel):
 
 class JobScores(BaseModel):
     scores: list[JobScore]
+
+
+class LetterParts(BaseModel):
+    """Bagian surat yang ditulis model. Kerangkanya disusun di letter.compose."""
+    motivation: Annotated[str, Field(min_length=20, max_length=800)]
+    strengths: Annotated[str, Field(min_length=20, max_length=1500)]
+    closing: Annotated[str, Field(min_length=20, max_length=600)]
 
 
 class Draft(BaseModel):
@@ -110,15 +135,25 @@ class DemoLogin(BaseModel):
     name: Annotated[str, Field(max_length=80)] = ""
 
 
+class NewSession(BaseModel):
+    reuse: bool = False
+
+
 class ProfileConfirm(BaseModel):
-    profile: Profile
-    query: JobQuery
+    """`reread` membaca ulang dokumen setelah pengguna menambah berkas."""
+    action: Literal["search", "reread"] = "search"
+    profile: Profile | None = None
+    query: JobQuery | None = None
 
 
 class SelectJobs(BaseModel):
     action: Literal["select", "search"] = "select"
     job_ids: Annotated[list[str], Field(max_length=200)] = []
     query: JobQuery | None = None
+
+
+class PostingText(BaseModel):
+    text: Annotated[str, Field(min_length=30, max_length=6000)]
 
 
 class PaywallAnswer(BaseModel):

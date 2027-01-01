@@ -5,6 +5,7 @@ import re
 import httpx
 
 from ..config import ROOT, Settings
+from ..lexicon import title_match
 from ..schemas import JobQuery
 from .ai import UserError
 
@@ -20,22 +21,28 @@ class SampleJobs:
         self.jobs = json.loads((DATA / "jobs.json").read_text(encoding="utf-8"))
 
     async def search(self, query: JobQuery) -> list[dict]:
-        return self.jobs
+        # Sama seperti papan asli: hanya posisi yang berkaitan dengan pencarian.
+        return [j for j in self.jobs if title_match(query.title, f"{j['title']} {j['field']}") > 0]
 
 
 class JoobleJobs:
     live = True
 
-    def __init__(self, settings: Settings):
-        self._key = settings.jooble_api_key
+    def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
+        self._key, self.host, self.transport = settings.jooble_api_key, settings.jooble_host, transport
 
     async def search(self, query: JobQuery) -> list[dict]:
         try:
-            async with httpx.AsyncClient(timeout=20) as client:
-                r = await client.post(f"https://jooble.org/api/{self._key}",
+            async with httpx.AsyncClient(timeout=20, transport=self.transport) as client:
+                r = await client.post(f"https://{self.host}/api/{self._key}",
                                       json={"keywords": query.title, "location": query.city or "Indonesia"})
                 r.raise_for_status()
                 items = r.json().get("jobs", [])
+        except httpx.HTTPStatusError as exc:
+            code = exc.response.status_code
+            log.warning("Jooble (%s) menolak permintaan: kode %s%s", self.host, code,
+                        ". Periksa apakah kuncinya untuk negara ini." if code in (401, 403) else "")
+            raise UserError("Sumber lowongan sedang tidak bisa dihubungi. Coba lagi sebentar lagi.") from None
         except (httpx.HTTPError, ValueError) as exc:
             # Pesan httpx memuat URL berisi kunci, jadi hanya jenisnya yang dicatat.
             log.warning("Jooble gagal: %s", type(exc).__name__)

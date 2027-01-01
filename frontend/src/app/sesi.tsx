@@ -5,7 +5,6 @@ import { Button, Loading, Page, Sheet, Txt } from '@/components/ui';
 import { number } from '@/lib/format';
 import { useData, useStore } from '@/lib/store';
 import type { Session } from '@/lib/types';
-import { useScene } from '@/lib/scene';
 import { Done, Drafts } from '@/steps/Drafts';
 import { Paywall } from '@/steps/Paywall';
 import { Results } from '@/steps/Results';
@@ -37,16 +36,10 @@ function Card({ session }: { session: Session }) {
   );
 }
 
-/** Ketinggian matahari untuk tiap tahap. */
-const LEVEL: Record<string, number> = { parse_documents: 0.16, confirm_profile: 0.34, select_jobs: 0.6, paywall: 0.68, approve: 0.78 };
-
 export default function SessionScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
   const { data: s, error } = useData<Session>(id && /^[a-z0-9]+$/i.test(id) ? `/sessions/${id}` : null);
-
-  const level = s?.status === 'done' ? 1 : s?.status === 'collecting' || !s ? 0.1 : LEVEL[s.step] ?? 0.16;
-  useScene(level, s?.status === 'running' ? 1 : 0);
 
   if (!s) {
     if (id && !error) return <Loading />;

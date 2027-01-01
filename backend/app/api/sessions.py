@@ -7,7 +7,12 @@ from pydantic import BaseModel, ValidationError
 from .. import personal
 from ..config import ROOT
 from ..db import new_id
-from ..schemas import ApplicationEdit, Approve, PaywallAnswer, ProfileConfirm, SelectJobs
+from ..lexicon import related_titles
+from ..matching import build_results, default_picks, is_own
+from ..schemas import (ApplicationEdit, Approve, JobQuery, NewSession, PaywallAnswer, PostingText, Profile, ProfileConfirm,
+                       SelectJobs)
+from ..services.ai import UserError
+from ..services.posting import MAX_OWN, build_job, posting_id
 from .deps import CoreDep, RunnerDep, UserDep, owned
 
 router = APIRouter()
@@ -17,6 +22,9 @@ SAMPLES = ROOT / "app" / "data" / "sample"
 
 def view(core, session: dict) -> dict:
     sid, uid = session["id"], session["user_id"]
+    entitled = {k: core.payments.entitled(uid, sid, k) for k in ("apply_all", "simulator")}
+    results = session["results"] or []
+    choosing = session["step"] == "select_jobs"
     return {
         "id": sid, "status": session["status"], "step": session["step"], "error": session["error"],
         "profile": session["profile"], "query": session["query"], "results": session["results"],
@@ -25,21 +33,38 @@ def view(core, session: dict) -> dict:
         "applications": core.db.all(
             "SELECT id, job_id, job, score, subject, body, status, provider, note, sent_at FROM applications "
             "WHERE session_id=? ORDER BY score DESC, job_id", sid),
-        "entitled": {k: core.payments.entitled(uid, sid, k) for k in ("apply_all", "simulator")},
+        "entitled": entitled,
+        "preselected": default_picks(results, None if entitled["apply_all"] else core.settings.free_apply_limit)
+        if choosing else [],
+        "suggestions": related_titles(session["profile"], session["query"]["title"])
+        if choosing and not any(r["strong"] and not is_own(r) for r in results) else [],
     }
 
 
 @router.post("/sessions")
-def create_session(user: UserDep, core: CoreDep):
-    sid = new_id()
-    core.db.insert("sessions", id=sid, user_id=user["id"], status="collecting")
+async def create_session(user: UserDep, core: CoreDep, runner: RunnerDep, body: NewSession | None = None):
+    """Dengan `reuse`, dokumen dan profil dari pencarian terakhir dibawa, jadi CV tidak perlu diunggah lagi."""
+    sid, last = new_id(), None
+    if body and body.reuse:
+        last = core.db.one("SELECT * FROM sessions WHERE user_id=? AND profile IS NOT NULL AND EXISTS("
+                           "SELECT 1 FROM documents d WHERE d.session_id=sessions.id) ORDER BY created DESC LIMIT 1",
+                           user["id"])
+        if not last:
+            raise HTTPException(409, "Belum ada CV yang tersimpan. Unggah CV dulu.")
+    core.db.insert("sessions", id=sid, user_id=user["id"], status="collecting", profile=last and last["profile"])
+    if last:
+        session = owned(core, "sessions", sid, user)
+        for d in core.documents(last["id"]):
+            store(core, session, d["kind"], d["filename"], d["data"])
+        runner.claim(sid, "collecting")
+        runner.begin(session)
     return view(core, owned(core, "sessions", sid, user))
 
 
 @router.get("/sessions")
 def list_sessions(user: UserDep, core: CoreDep):
     return core.db.all(
-        "SELECT s.id, s.status, s.step, s.query, s.created, "
+        "SELECT s.id, s.status, s.step, s.query, s.created, s.profile IS NOT NULL AS ready, "
         "(SELECT COUNT(*) FROM applications a WHERE a.session_id=s.id AND a.status NOT IN ('draft','skipped')) AS applied "
         "FROM sessions s WHERE user_id=? ORDER BY created DESC LIMIT 30", user["id"])
 
@@ -52,8 +77,9 @@ def get_session(sid: str, user: UserDep, core: CoreDep):
 # ---- Dokumen ----
 def editable(session: dict) -> None:
     unread = session["status"] == "error" and session["profile"] is None
-    if session["status"] != "collecting" and not unread:
-        raise HTTPException(409, "Dokumen tidak bisa diubah setelah dibaca. Mulai pencarian baru untuk menggantinya.")
+    confirming = session["status"] == "waiting" and session["step"] == "confirm_profile"
+    if session["status"] != "collecting" and not unread and not confirming:
+        raise HTTPException(409, "Dokumen tidak bisa diubah setelah pencarian dimulai. Mulai pencarian baru untuk menggantinya.")
 
 
 def store(core, session: dict, kind: str, filename: str, data: bytes) -> None:
@@ -147,6 +173,11 @@ def check_answer(core, session: dict, step: str, raw: dict) -> dict:
         answer = STEP_MODELS[step](**raw)
     except (ValidationError, TypeError) as exc:
         raise HTTPException(422, "Isian belum lengkap atau tidak sesuai.") from exc
+    if step == "confirm_profile":
+        if answer.action == "search" and not (answer.profile and answer.query):
+            raise HTTPException(422, "Isian belum lengkap atau tidak sesuai.")
+        if answer.action == "reread" and not core.db.one("SELECT 1 AS ok FROM documents WHERE session_id=?", session["id"]):
+            raise HTTPException(422, "Unggah minimal satu dokumen.")
     if step == "select_jobs":
         if answer.action == "search" and not answer.query:
             raise HTTPException(422, "Isi pekerjaan yang dicari.")
@@ -172,6 +203,43 @@ async def resume(sid: str, body: Resume, user: UserDep, core: CoreDep, runner: R
         raise HTTPException(409, "Langkah ini sudah diproses. Muat ulang untuk melihat status terbaru.")
     runner.resume(session, value)
     return {"ok": True}
+
+
+def choosing(core, sid: str, user: dict) -> dict:
+    session = owned(core, "sessions", sid, user)
+    if session["status"] != "waiting" or session["step"] != "select_jobs":
+        raise HTTPException(409, "Lowongan hanya bisa ditambah saat Anda sedang memilih lowongan.")
+    return session
+
+
+@router.post("/sessions/{sid}/jobs")
+async def add_job(sid: str, body: PostingText, user: UserDep, core: CoreDep):
+    """Iklan yang ditempel dibaca dan dinilai, lalu masuk ke hasil. Belum ada yang dikirim di sini."""
+    session, job_id = choosing(core, sid, user), posting_id(body.text)
+
+    def check(results: list[dict]) -> None:
+        if any(r["job"]["id"] == job_id for r in results):
+            raise HTTPException(409, "Iklan ini sudah ada di daftar Anda.")
+        if sum(map(is_own, results)) >= MAX_OWN:
+            raise HTTPException(409, f"Maksimal {MAX_OWN} iklan per pencarian.")
+
+    check(session["results"] or [])
+    reading = await core.ai.read_posting(body.text)
+    try:
+        job = build_job(body.text, reading)
+    except UserError as exc:  # iklannya yang kurang lengkap, bukan gangguan layanan
+        raise HTTPException(422, str(exc)) from exc
+    scores = await core.ai.score(Profile(**session["profile"]), JobQuery(**session["query"]), [job])
+    added = build_results([job], scores, core.settings.match_threshold)
+    if not added:
+        raise HTTPException(503, "Iklan belum berhasil dinilai. Coba lagi.")
+    # Dibaca ulang: selama model bekerja, pengguna bisa saja sudah melanjutkan atau menambah iklan lain.
+    session = choosing(core, sid, user)
+    check(session["results"] or [])
+    results = personal.personalize([*(session["results"] or []), *added], session["profile"], session["query"],
+                                   personal.load(core.db, user["id"]))
+    core.db.update("sessions", sid, results=results)
+    return {"job_id": job_id}
 
 
 # ---- Lamaran ----

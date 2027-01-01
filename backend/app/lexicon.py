@@ -36,7 +36,7 @@ STOPWORDS = {"dan", "di", "untuk", "the", "of", "staff", "senior", "junior", "re
 
 # Istilah pencarian berbahasa Indonesia dan padanannya pada judul lowongan berbahasa Inggris.
 SYNONYMS = {
-    "analis": ["analyst", "analytics"], "analyst": ["analytics"], "akuntan": ["accountant", "accounting"], "akuntansi": ["accounting", "accountant"],
+    "analis": ["analyst", "analytics"], "analyst": ["analytics"], "akuntan": ["akuntansi", "accountant", "accounting"], "akuntansi": ["akuntan", "accounting", "accountant"],
     "keuangan": ["finance", "financial"], "pajak": ["tax"], "pemasaran": ["marketing"], "penjualan": ["sales"],
     "desainer": ["designer", "design"], "pengembang": ["developer", "engineer"], "programmer": ["developer", "engineer"],
     "developer": ["engineer"], "insinyur": ["engineer"], "teknisi": ["technician", "engineering"],
@@ -46,6 +46,43 @@ SYNONYMS = {
     "pelayan": ["waiter", "waitress"], "resepsionis": ["receptionist"], "kasir": ["cashier"],
     "keamanan": ["security"], "produk": ["product"], "proyek": ["project"], "bisnis": ["business"],
 }
+
+
+# Keterampilan khas tiap posisi, untuk menyarankan pencarian lain saat hasilnya kosong.
+ROLES = {
+    "Data Analyst": {"SQL", "Excel", "Tableau", "Power BI", "Looker Studio", "Statistik", "Python"},
+    "Business Intelligence": {"SQL", "Power BI", "Tableau", "Looker Studio", "BigQuery"},
+    "Data Scientist": {"Python", "Machine Learning", "Statistik", "SQL", "A/B Testing"},
+    "Data Engineer": {"SQL", "Python", "Airflow", "dbt", "BigQuery"},
+    "Product Analyst": {"SQL", "A/B Testing", "Google Analytics", "Product Management"},
+    "Backend Engineer": {"Go", "Java", "Node.js", "PHP", "PostgreSQL", "REST API", "Docker"},
+    "Frontend Engineer": {"JavaScript", "TypeScript", "React", "HTML", "CSS"},
+    "Mobile Developer": {"React Native", "Kotlin", "Java"},
+    "DevOps Engineer": {"Docker", "Kubernetes", "Linux", "AWS"},
+    "QA Engineer": {"Test Automation", "Quality Control"},
+    "UI/UX Designer": {"Figma", "User Research", "Prototyping", "Design System"},
+    "Graphic Designer": {"Adobe Illustrator", "Adobe Photoshop", "Canva"},
+    "Digital Marketing": {"SEO", "Google Ads", "Social Media", "Copywriting", "Google Analytics"},
+    "Product Manager": {"Product Management", "Scrum", "User Research"},
+    "Project Manager": {"Project Management", "Scrum"},
+    "Accountant": {"Akuntansi", "Pajak", "Financial Modeling"},
+    "Recruiter": {"Rekrutmen", "Komunikasi"},
+    "Sales": {"Negosiasi", "CRM", "Komunikasi"},
+}
+
+
+def related_titles(profile: dict, searched: str) -> list[str]:
+    """Posisi lain yang dekat dengan CV: pengalaman pengguna dulu, lalu menurut keterampilannya."""
+    have = {s["name"] for s in profile.get("skills", [])}
+    by_skill = sorted((r for r in ROLES if len(ROLES[r] & have) >= 2), key=lambda r: -len(ROLES[r] & have))
+    titles = [profile.get("headline", ""), *(e["title"] for e in profile.get("experiences", [])), *by_skill]
+    seen, found = [words(searched)], []
+    for title in titles:
+        key = words(title)
+        if key and key not in seen:
+            seen.append(key)
+            found.append(title[:100])
+    return found[:4]
 
 
 def title_match(title: str, text: str) -> float:

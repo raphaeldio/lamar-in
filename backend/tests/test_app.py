@@ -5,7 +5,7 @@ import time
 import httpx
 import pytest
 
-from app.config import Settings
+from app.config import ROOT, Settings
 from app.main import create_app
 from app.matching import build_results
 from app.schemas import Common, Effects, JobScore, Scenario
@@ -364,3 +364,49 @@ async def test_event_is_stored_for_reconnect(running):
     nodes = [e["payload"]["node"] for e in events if e["type"] == "progress"]
     assert nodes == ["parse_documents", "search_jobs", "score_jobs"]
     assert all(e["created"] >= started for e in events)
+
+async def test_new_search_reuses_cv(running):
+    await running.call("POST", "/sessions", 409, json={"reuse": True})
+    first = await running.to_results()
+    new = await running.call("POST", "/sessions", json={"reuse": True})
+    await running.app.state.runner.wait(new["id"])
+    s = await running.session(new["id"])
+    assert (s["status"], s["step"], s["query"]) == ("waiting", "confirm_profile", None)
+    assert s["profile"] == first["profile"]
+    assert [d["filename"] for d in s["documents"]] == [d["filename"] for d in first["documents"]]
+    # Salinannya berdiri sendiri: menghapus dokumen di sini tidak merusak pencarian lama.
+    await running.call("DELETE", f"/sessions/{s['id']}/documents/{s['documents'][0]['id']}")
+    assert len(running.app.state.core.documents(first["id"])) == len(first["documents"])
+    other = await Client(running.app).login()
+    await other.call("POST", "/sessions", 409, json={"reuse": True})
+
+
+async def test_adding_certificate_rereads_documents(running):
+    sid = (await running.call("POST", "/sessions"))["id"]
+    samples = {p.name[:2]: p for p in (ROOT / "app" / "data" / "sample").glob("*.pdf")}
+
+    async def add(path, kind):
+        await running.call("POST", f"/sessions/{sid}/documents", data={"kind": kind},
+                           files={"file": (path.name, path.read_bytes())})
+    await add(samples["CV"], "cv")
+    await running.call("POST", f"/sessions/{sid}/start", 202)
+    await running.app.state.runner.wait(sid)
+    before = (await running.session(sid))["profile"]["certificates"]
+    await add(samples["Se"], "certificate")
+    await running.resume(sid, "confirm_profile", {"action": "reread"})
+    s = await running.session(sid)
+    assert s["step"] == "confirm_profile" and len(s["profile"]["certificates"]) > len(before)
+    await running.resume(sid, "confirm_profile", {}, 422)
+    await running.resume(sid, "confirm_profile", {"profile": s["profile"], "query": QUERY})
+    await running.call("POST", f"/sessions/{sid}/sample", 409)
+
+
+async def test_default_picks_and_suggestions(running):
+    s = await running.to_results()
+    strong = [r["job"]["id"] for r in s["results"] if r["strong"]]
+    assert s["preselected"] == strong[:5] and s["suggestions"] == []
+    # Menerima centang bawaan tidak dihitung sebagai kebiasaan.
+    await running.resume(s["id"], "select_jobs", {"job_ids": s["preselected"]})
+    assert (await running.call("GET", "/preferences"))["signals"] == []
+    empty = await running.to_results({"title": "Akuntan"})
+    assert empty["preselected"] == [] and "Data Analyst" in empty["suggestions"]

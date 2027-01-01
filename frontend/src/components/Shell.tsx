@@ -3,8 +3,8 @@ import { ArrowLeft, Home, ListChecks, Moon, Settings, Sun, WifiOff, X } from '@/
 import type { ReactNode } from 'react';
 import { Pressable, View, type ViewStyle } from 'react-native';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useInsets } from '@/lib/insets';
 import { useInFlow } from '@/lib/nav';
 import { useStore } from '@/lib/store';
 import { BAR, font, mark, radius, space, useTheme, useThemeSwitch, useWide } from '@/theme';
@@ -50,12 +50,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const t = useTheme();
   const wide = useWide();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const { isDark, toggle } = useThemeSwitch();
   const { online, toast, dismiss } = useStore();
   const inFlow = useInFlow();
-  // Pengguna baru belum punya tempat lain untuk dituju.
-  const welcoming = usePathname() === '/kenalan';
   const top = insets.top + space.m;
   const float: ViewStyle = { position: 'absolute', left: 0, right: 0, paddingHorizontal: space.m, alignItems: 'center' };
 
@@ -65,7 +63,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <View pointerEvents="box-none" style={[float, { top }]}>
         <LensBar style={{ width: '100%', maxWidth: 1056, height: BAR, paddingLeft: 20, paddingRight: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          {!wide && inFlow && !welcoming ? (
+          {!wide && inFlow ? (
             <Pressable
               accessibilityRole="link" onPress={() => router.navigate('/')}
               style={(s) => [{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }, focusRing(t, (s as { focused?: boolean }).focused)]}>
@@ -77,7 +75,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <Txt accessibilityRole="text" style={{ fontFamily: font.display, fontSize: 23, letterSpacing: -0.8 }}>Lamarin</Txt>
             </Pressable>
           )}
-          {wide && !welcoming ? <Tabs /> : null}
+          {wide ? <Tabs /> : null}
           <Pressable
             accessibilityRole="button" accessibilityLabel={isDark ? 'Pakai tema terang' : 'Pakai tema gelap'} onPress={toggle} {...mark({ chip: '' })}
             style={(s) => [{ width: BAR - 12, height: BAR - 12, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: (s as { hovered?: boolean }).hovered ? t.penWash : 'transparent' }, focusRing(t, (s as { focused?: boolean }).focused)]}>

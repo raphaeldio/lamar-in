@@ -10,7 +10,6 @@ import { api } from '@/lib/api';
 import { number, short } from '@/lib/format';
 import { useAction, useData, useStore } from '@/lib/store';
 import type { Common, Effects, Projection, Scenario, Simulation } from '@/lib/types';
-import { useScene } from '@/lib/scene';
 import { BAR, radius, space, useTheme, useWide } from '@/theme';
 
 const ROWS: { label: string; show: (p: Projection) => string }[] = [
@@ -130,7 +129,6 @@ function Simulator({ initial }: { initial: Simulation }) {
   const [scenarios, setScenarios] = useState(initial.scenarios);
   const [common, setCommon] = useState(initial.common);
   const [focus, setFocus] = useState(0);
-  useScene(0.68);
 
   // Server yang menghitung. Jawaban lama dibuang bila pengguna sudah menggeser lagi.
   useEffect(() => {

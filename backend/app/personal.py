@@ -6,6 +6,7 @@ import re
 import time
 
 from .db import Database
+from .letter import style_sample
 from .schemas import Effects, PreferenceAnswers
 from .services.jobs import CITIES
 
@@ -277,7 +278,7 @@ def learn_letter(db: Database, user_id: str, app: dict, body: str) -> None:
     change = "shorter" if after < 0.8 * before else "longer" if after > 1.2 * before else ""
     what = {"shorter": "Anda memendekkan surat", "longer": "Anda memanjangkan surat", "": "Anda menyunting surat"}[change]
     remember(db, user_id, f"{app['id']}-letter", f"{what} untuk {app['job']['company']}. Gayanya dipakai sebagai contoh.",
-             length=change, sample=body[:1500])
+             length=change, sample=style_sample(body))
 
 
 def learn_story(db: Database, user_id: str, key: str, chapter: dict, picked: int) -> None:

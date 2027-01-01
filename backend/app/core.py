@@ -17,7 +17,7 @@ class Core:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.db = Database(settings.var_dir / "app.db")
-        self.ai: AI = (GeminiAI(settings.gemini_api_key, settings.gemini_model, settings.gemini_embed_model)
+        self.ai: AI = (GeminiAI(settings.gemini_api_key, settings.gemini_models, settings.gemini_embed_model)
                        if settings.gemini_api_key else SimulatedAI())
         self.jobs = (SampleJobs() if settings.job_source == "sample" else
                      JobBoards(settings, extra=JoobleJobs(settings) if settings.jooble_api_key else None))

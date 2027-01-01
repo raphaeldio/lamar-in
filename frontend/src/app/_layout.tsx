@@ -16,7 +16,7 @@ import { Shell } from '@/components/Shell';
 import { StoreProvider } from '@/lib/store';
 import { ThemeProvider, useThemeState } from '@/theme';
 
-// Layar navigasi harus tembus pandang supaya langit di belakangnya terlihat.
+// Layar navigasi harus tembus pandang supaya latar di belakangnya terlihat.
 const clear = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: 'transparent' } };
 const noSubscription = () => () => {};
 

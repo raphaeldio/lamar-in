@@ -1,12 +1,12 @@
 import { useRouter } from 'expo-router';
-import { Check, ChevronDown, ChevronUp, Compass, ExternalLink, ListChecks, SlidersHorizontal } from '@/components/icons';
+import { Check, ChevronDown, ChevronUp, Compass, ExternalLink, ListChecks, Plus, Search, SlidersHorizontal, X } from '@/components/icons';
 import { type ReactNode, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
 import { ScoreRing } from '@/components/ScoreRing';
-import { Banner, Button, focusRing, Glass, Meter, Page, Sheet, Txt } from '@/components/ui';
+import { Banner, Button, Field, focusRing, Glass, Meter, Page, Sheet, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
-import { isReal, place, salary, SOURCE } from '@/lib/format';
+import { isOwn, isReal, place, salary, SOURCE } from '@/lib/format';
 import { useAction, useStore } from '@/lib/store';
 import type { Query, Result, Session, Simulation } from '@/lib/types';
 import { mark, radius, space, useTheme, useWide } from '@/theme';
@@ -37,9 +37,15 @@ function JobCard({ result, selected, onToggle }: { result: Result; selected: boo
           <Txt v="label">{job.company}</Txt>
           <Txt v="small" tone="soft">{place(job)}</Txt>
           <Txt v="small" tone="soft">{salary(job)}</Txt>
+          {isOwn(job) && job.email ? <Txt v="small" tone="pen">Dikirim ke {job.email}</Txt> : null}
         </View>
         <ScoreRing score={score} fit={fit?.score} strong={result.strong} />
       </Pressable>
+      {job.asks_fee ? (
+        <View style={{ marginHorizontal: space.l, marginBottom: fit ? space.s : 0 }}>
+          <Banner tone="stamp">Iklan ini menyebut biaya atau transfer. Lowongan resmi tidak meminta uang dari pelamar, jadi periksa dulu sebelum mengirim CV.</Banner>
+        </View>
+      ) : null}
       {fit ? (
         <View style={{ marginHorizontal: space.l, padding: space.m, borderRadius: radius.s, backgroundColor: t.penWash, gap: 2 }}>
           <Txt v="label" tone="pen">{fit.score === null ? 'Data iklan belum cukup untuk menilai prioritas Anda' : `${fit.score}% cocok untuk Anda`}</Txt>
@@ -79,9 +85,30 @@ function JobCard({ result, selected, onToggle }: { result: Result; selected: boo
           {gaps.length ? <View style={{ gap: 2 }}><Txt v="label" tone="stamp">Yang kurang</Txt>{gaps.map((g) => <Txt key={g} v="small">{g}</Txt>)}</View> : null}
           {!job.email ? <Txt v="small" tone="soft">Perusahaan ini hanya menerima lamaran lewat situsnya. Agent menyiapkan suratnya, Anda yang mengirim.</Txt> : null}
           {isReal(job) ? <Button kind="plain" icon={ExternalLink} label={`Lihat iklan asli di ${SOURCE[job.source] ?? job.source}`} onPress={() => Linking.openURL(job.url)} style={{ alignSelf: 'flex-start', marginLeft: -space.s }} /> : null}
+          {isOwn(job) && job.url ? <Button kind="plain" icon={ExternalLink} label="Buka tautan di iklan" onPress={() => Linking.openURL(job.url)} style={{ alignSelf: 'flex-start', marginLeft: -space.s }} /> : null}
         </View>
       ) : null}
     </Glass>
+  );
+}
+
+/** Menempel iklan dari luar, misalnya Instagram atau Telegram. Agent membaca dan menilainya seperti lowongan lain. */
+function AddJob({ sessionId, onAdded }: { sessionId: string; onAdded: (jobId: string) => void }) {
+  const { busy, run } = useAction();
+  const { say } = useStore();
+  const [text, setText] = useState('');
+  const add = () => run('add', async () => {
+    const { job_id } = await api<{ job_id: string }>('POST', `/sessions/${sessionId}/jobs`, { text: text.trim() });
+    onAdded(job_id);
+    say('Lowongan ditambahkan', 'Sudah dinilai dan dipilih untuk dilamar.');
+  });
+  return (
+    <Sheet>
+      <Txt v="heading">Tambah lowongan sendiri</Txt>
+      <Txt tone="soft">Tempel teks iklan dari Instagram, Telegram, atau grup WhatsApp. Sertakan alamat email HR supaya Agent bisa mengirim lamarannya dan memantau balasannya.</Txt>
+      <Field label="Teks iklan" value={text} onChangeText={setText} placeholder={'Dicari: Data Analyst di Jakarta\nMenguasai SQL dan Excel\nKirim CV ke hr@perusahaan.com'} maxLength={6000} multiline editable={!busy} style={{ minHeight: 160, textAlignVertical: 'top' }} />
+      <Button icon={Plus} label={busy ? 'Membaca iklan' : 'Baca dan nilai'} busy={!!busy} disabled={text.trim().length < 30 || !!busy} onPress={add} style={{ alignSelf: 'flex-start' }} />
+    </Sheet>
   );
 }
 
@@ -91,12 +118,15 @@ export function Results({ session, aside }: { session: Session; aside: ReactNode
   const { me } = useStore();
   const { busy, run } = useAction();
   const results = session.results ?? [];
-  const strong = results.filter((r) => r.strong);
-  const near = results.filter((r) => !r.strong);
+  const own = results.filter((r) => isOwn(r.job));
+  const strong = results.filter((r) => r.strong && !isOwn(r.job));
+  const near = results.filter((r) => !r.strong && !isOwn(r.job));
+  const matched = results.filter((r) => r.strong).length;
   const limit = me?.limits.free_apply ?? 5;
   const threshold = me?.limits.threshold ?? 90;
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>(session.preselected);
   const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState<Query>(session.query!);
   const [wantSimulator, setWantSimulator] = useState(false);
   const personal = results.some((r) => r.fit);
@@ -106,10 +136,14 @@ export function Results({ session, aside }: { session: Session; aside: ReactNode
   const all = strong.length > 0 && strong.every((r) => picked.includes(r.job.id));
   const answer = (value: object) => api('POST', `/sessions/${session.id}/resume`, { step: 'select_jobs', value });
 
+  const search = (q: Query) => run('search', () => answer({ action: 'search', query: { ...q, title: q.title.trim() } }));
+  // Simulator membandingkan paling banyak tiga; sisanya tetap terpilih untuk dilamar.
+  const compared = results.filter((r) => picked.includes(r.job.id)).slice(0, MAX_COMPARE).map((r) => r.job.id);
+
   const simulate = () => {
     if (!session.entitled.simulator) return setWantSimulator(true);
     run('simulate', async () => {
-      const sim = await api<Simulation>('POST', '/simulations', { session_id: session.id, job_ids: picked });
+      const sim = await api<Simulation>('POST', '/simulations', { session_id: session.id, job_ids: compared });
       router.push({ pathname: '/simulator', params: { id: sim.id } });
     });
   };
@@ -125,26 +159,25 @@ export function Results({ session, aside }: { session: Session; aside: ReactNode
             {me?.all_free ? 'Semua fitur gratis selama uji coba' : session.entitled.apply_all ? 'Apply semua sudah aktif' : locked ? `Lebih dari ${limit} memerlukan Apply semua` : `Gratis sampai ${limit} lowongan`}
           </Txt>
         </View>
-        <View style={{ flexDirection: 'row', gap: space.s }}>
-          <Button kind="quiet" icon={Compass} label="Simulasikan" hint={`Simulasikan kehidupan, maksimal ${MAX_COMPARE} lowongan`} busy={busy === 'simulate'} disabled={!picked.length || picked.length > MAX_COMPARE || !!busy} onPress={simulate} style={{ flex: wide ? undefined : 1 }} />
-          <Button label="Tulis lamaran" busy={busy === 'select'} disabled={!picked.length || !!busy} onPress={() => run('select', () => answer({ action: 'select', job_ids: picked }))} style={{ flex: wide ? undefined : 1 }} />
-        </View>
+        <Button label={picked.length ? `Tulis ${picked.length} lamaran` : 'Tulis lamaran'} busy={busy === 'select'} disabled={!picked.length || !!busy} onPress={() => run('select', () => answer({ action: 'select', job_ids: picked }))} />
       </View>}>
       <View style={{ gap: space.m }}>
-        <Txt v="title">{strong.length ? `${strong.length} lowongan cocok ${threshold}% ke atas` : `Belum ada yang mencapai ${threshold}%`}</Txt>
+        <Txt v="title">{matched ? `${matched} lowongan cocok ${threshold}% ke atas` : `Belum ada yang mencapai ${threshold}%`}</Txt>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
           {strong.length ? (
-            <Button kind="quiet" icon={Check} label={all ? 'Batalkan pilihan' : `Pilih semua (${strong.length})`} onPress={() => setPicked(all ? [] : strong.map((r) => r.job.id))} />
+            <Button kind="quiet" icon={Check} label={all ? 'Batalkan pilihan' : `Pilih semua (${strong.length})`} onPress={() => setPicked((p) => [...p.filter((id) => !strong.some((r) => r.job.id === id)), ...(all ? [] : strong.map((r) => r.job.id))])} />
           ) : null}
+          <Button kind="quiet" icon={adding ? X : Plus} label={adding ? 'Tutup iklan' : 'Tambah lowongan sendiri'} onPress={() => setAdding(!adding)} />
           <Button kind="plain" icon={SlidersHorizontal} label={editing ? 'Tutup pencarian' : 'Ubah pencarian'} onPress={() => setEditing(!editing)} />
           <Button kind="plain" icon={ListChecks} label={personal ? 'Prioritas saya' : 'Sesuaikan dengan saya'} onPress={() => router.push('/tentang-saya')} />
         </View>
         {personal ? <Txt v="small" tone="soft">Diurutkan menurut prioritas Anda. Cincin luar: kecocokan CV. Cincin dalam: cocok untuk Anda.</Txt> : null}
       </View>
+      {adding ? <AddJob sessionId={session.id} onAdded={(id) => { setPicked((p) => [...p, id]); setAdding(false); }} /> : null}
       {editing ? (
         <Sheet>
           <QueryForm value={query} onChange={setQuery} />
-          <Button label="Cari ulang" busy={busy === 'search'} disabled={query.title.trim().length < 2 || !!busy} onPress={() => run('search', () => answer({ action: 'search', query: { ...query, title: query.title.trim() } }))} style={{ alignSelf: 'flex-start' }} />
+          <Button label="Cari ulang" busy={busy === 'search'} disabled={query.title.trim().length < 2 || !!busy} onPress={() => search(query)} style={{ alignSelf: 'flex-start' }} />
         </Sheet>
       ) : null}
       {wantSimulator && !session.entitled.simulator ? (
@@ -154,10 +187,30 @@ export function Results({ session, aside }: { session: Session; aside: ReactNode
           <PayOptions sessionId={session.id} products={['simulator', 'bundle']} onPaid={() => setWantSimulator(false)} />
         </Sheet>
       ) : null}
-      {picked.length > MAX_COMPARE && session.entitled.simulator ? <Banner>{`Simulator membandingkan maksimal ${MAX_COMPARE} lowongan sekaligus.`}</Banner> : null}
-      {results.some((r) => isReal(r.job)) ? <Banner>Lowongan asli dari situs karier perusahaan. Agent menulis suratnya, lalu Anda mengirimnya lewat formulir perusahaan.</Banner> : null}
-      {results.length === 0 ? (
-        <Sheet><Txt v="heading">Tidak ada lowongan untuk pencarian ini</Txt><Txt tone="soft">Coba nama posisi yang lebih umum atau pilih kota lain.</Txt></Sheet>
+      {results.some((r) => isReal(r.job)) ? <Banner>Lowongan asli dari situs karier perusahaan. Agent menulis suratnya, lalu Anda mengirimnya lewat formulir perusahaan. Punya iklan dengan email HR? Tambahkan sendiri supaya bisa dikirim langsung.</Banner> : null}
+      {own.length ? (
+        <View {...mark({ list: '' })} style={{ gap: space.m }}>
+          <Txt v="heading">Iklan dari Anda</Txt>
+          {own.map(card)}
+        </View>
+      ) : null}
+      {strong.length === 0 ? (
+        <Sheet>
+          <Txt v="heading">{near.length ? 'Coba posisi yang lebih dekat dengan CV Anda' : 'Tidak ada lowongan untuk pencarian ini'}</Txt>
+          <Txt tone="soft">{session.suggestions.length ? 'Disarankan dari pengalaman dan keterampilan Anda. Tekan untuk langsung mencari.' : 'Coba nama posisi yang lebih umum atau pilih kota lain.'}</Txt>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+            {session.suggestions.map((title) => <Button key={title} kind="quiet" icon={Search} label={title} hint={`Cari ${title}`} disabled={!!busy} onPress={() => search({ ...session.query!, title })} />)}
+          </View>
+        </Sheet>
+      ) : null}
+      {picked.length && !wantSimulator ? (
+        <Sheet style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260 }}>
+            <Txt v="strong">{picked.length === 1 ? 'Seperti apa hidup Anda di pekerjaan ini?' : 'Masih ragu pilih yang mana?'}</Txt>
+            <Txt v="small" tone="soft">Lihat tabungan, waktu luang, dan stres Anda beberapa tahun ke depan.</Txt>
+          </View>
+          <Button kind="quiet" icon={Compass} label={compared.length === 1 ? 'Simulasikan' : picked.length > MAX_COMPARE ? `Bandingkan ${MAX_COMPARE} teratas` : `Bandingkan ${compared.length} lowongan`} busy={busy === 'simulate'} disabled={!!busy} onPress={simulate} />
+        </Sheet>
       ) : null}
       {strong.length ? <View {...mark({ list: '' })} style={{ gap: space.m }}>{strong.map(card)}</View> : null}
       {showNear ? (

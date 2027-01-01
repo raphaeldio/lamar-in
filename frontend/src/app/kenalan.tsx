@@ -1,15 +1,14 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { ArrowLeft, ArrowRight, Check } from '@/components/icons';
 import { KartuKarier } from '@/components/KartuKarier';
 import { answered, answerText, choose, Industries, NO_ANSWERS, QUESTIONS } from '@/components/Preferences';
 import { Button, focusRing, Loading, Page, Sheet, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
-import { useScene } from '@/lib/scene';
 import { useAction, useData, useStore } from '@/lib/store';
-import type { Answers, Preferences } from '@/lib/types';
+import type { Answers, Preferences, Session } from '@/lib/types';
 import { mark, radius, space, useTheme, useWide } from '@/theme';
 
 /** Pilihan besar dengan penjelasan, supaya mudah ditekan di ponsel. */
@@ -33,7 +32,13 @@ function Option({ label, hint, selected, onPress }: { label: string; hint: strin
   );
 }
 
-function Questions({ prefs }: { prefs: Preferences }) {
+/** Kabar pembacaan CV yang berjalan selagi pengguna menjawab. */
+function reading(s: Session): string {
+  if (s.profile) return 'CV Anda selesai dibaca';
+  return s.status === 'error' ? 'CV belum terbaca. Kita periksa setelah ini.' : 'Agent sedang membaca CV Anda';
+}
+
+function Questions({ prefs, session }: { prefs: Preferences; session: Session | null }) {
   const t = useTheme();
   const wide = useWide();
   const router = useRouter();
@@ -47,7 +52,6 @@ function Questions({ prefs }: { prefs: Preferences }) {
   const q = QUESTIONS[step];
   const count = QUESTIONS.filter((x) => answered(x, answers)).length;
   const last = step === QUESTIONS.length - 1;
-  useScene(0.12 + count * 0.09);
 
   // Disimpan berurutan supaya ketukan cepat tidak menimpa jawaban yang lebih baru.
   const update = (next: Answers) => {
@@ -58,7 +62,8 @@ function Questions({ prefs }: { prefs: Preferences }) {
     await queue.current;
     await api('PUT', '/preferences', count || prefs.answers ? { answers, onboarded: true } : { onboarded: true });
     if (count) say('Profil tersimpan', 'Jawaban bisa diubah kapan saja di Pengaturan.');
-    if (router.canGoBack()) router.back();
+    if (session) router.replace({ pathname: '/sesi', params: { id: session.id } });
+    else if (router.canGoBack()) router.back();
     else router.replace('/');
   });
 
@@ -67,9 +72,9 @@ function Questions({ prefs }: { prefs: Preferences }) {
       narrow
       aside={wide ? (
         <KartuKarier
-          name="Profil Anda" title="Terisi dari jawaban Anda"
+          name={session?.profile?.name || 'Profil Anda'} title={session?.profile?.headline || 'Terisi dari jawaban Anda'}
           lines={QUESTIONS.map((x) => ({ label: x.short, value: answerText(x, answers) || 'Belum dijawab' }))}
-          stamps={count === QUESTIONS.length ? [{ label: 'Lengkap', tilt: -4 }] : []}
+          stamps={[...(session?.profile ? [{ label: 'Terbaca', tilt: 3 }] : []), ...(count === QUESTIONS.length ? [{ label: 'Lengkap', tilt: -4 }] : [])]}
         />
       ) : undefined}
       footer={
@@ -81,6 +86,12 @@ function Questions({ prefs }: { prefs: Preferences }) {
             onPress={last ? finish : () => setStep(step + 1)} />
         </View>}>
       <View style={{ gap: space.m }}>
+        {session ? (
+          <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+            {session.profile ? <Check size={18} color={t.good} /> : session.status === 'error' ? null : <ActivityIndicator size="small" color={t.pen} />}
+            <Txt v="label" tone={session.profile ? 'good' : 'soft'}>{reading(session)}</Txt>
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.m, minHeight: 48 }}>
           <Txt v="label" tone="soft">Pertanyaan {step + 1} dari {QUESTIONS.length}</Txt>
           {last ? null : <Button kind="plain" label={prefs.onboarded ? 'Tutup' : 'Lewati semua'} disabled={!!busy} onPress={finish} />}
@@ -106,7 +117,9 @@ function Questions({ prefs }: { prefs: Preferences }) {
 
 /** Sesi perkenalan pengguna baru: lima pertanyaan, satu per layar, langsung tersimpan di profil. */
 export default function Onboarding() {
+  const { sesi } = useLocalSearchParams<{ sesi?: string }>();
   const { data, error } = useData<Preferences>('/preferences');
-  if (data) return <Questions prefs={data} />;
+  const { data: session, error: sessionError } = useData<Session>(sesi && /^[a-z0-9]+$/i.test(sesi) ? `/sessions/${sesi}` : null);
+  if (data && (!sesi || session || sessionError)) return <Questions prefs={data} session={session} />;
   return error ? <Page narrow><Sheet><Txt v="heading">Pertanyaan belum bisa dimuat</Txt><Txt tone="soft">{error.message}</Txt></Sheet></Page> : <Loading />;
 }

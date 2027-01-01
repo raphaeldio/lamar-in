@@ -117,7 +117,7 @@ async def test_letter_tone_and_editing(running):
     await answer(running, tone="warm")
     s = await running.to_drafts(2)
     first = s["applications"][0]
-    assert first["body"].startswith("Halo") and "Salam hangat" in first["body"]
+    assert "Halo Bapak/Ibu," in first["body"] and "Salam hangat" in first["body"]
     short = " ".join(first["body"].split()[:12])
     await running.call("PATCH", f"/applications/{first['id']}", json={"subject": "Lamaran", "body": short})
     prefs = await running.call("GET", "/preferences")

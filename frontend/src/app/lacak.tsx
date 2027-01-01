@@ -9,7 +9,6 @@ import { api } from '@/lib/api';
 import { STATUS, when } from '@/lib/format';
 import { useAction, useData, useStore } from '@/lib/store';
 import type { AppStatus, TrackedApplication } from '@/lib/types';
-import { useScene } from '@/lib/scene';
 import { mark, radius, space, useTheme } from '@/theme';
 
 const FILTERS: { key: string; label: string; match: AppStatus[] | null }[] = [
@@ -85,15 +84,16 @@ export default function Track() {
   const router = useRouter();
   const { data, error } = useData<TrackedApplication[]>('/applications');
   const [filter, setFilter] = useState('all');
-  useScene(0.85);
   if (!data) return error ? <Page narrow><Sheet><Txt v="heading">Lamaran belum bisa dimuat</Txt><Txt tone="soft">{error.message}</Txt></Sheet></Page> : <Loading />;
   const match = FILTERS.find((f) => f.key === filter)?.match;
+  const manual = data.filter((a) => a.status === 'manual').length;
   const shown = match ? data.filter((a) => match.includes(a.status)) : data;
   return (
     <Page narrow>
       <Txt v="title">Lacak lamaran</Txt>
       {data.length ? (
         <>
+          {manual ? <Button label={`Kirim ${manual} lamaran lewat situs`} onPress={() => router.push('/kirim')} style={{ alignSelf: 'flex-start' }} /> : null}
           <View accessibilityRole="radiogroup" accessibilityLabel="Saring lamaran" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
             {FILTERS.map((f) => {
               const count = f.match ? data.filter((a) => f.match!.includes(a.status)).length : data.length;

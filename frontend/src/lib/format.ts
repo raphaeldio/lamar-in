@@ -25,7 +25,9 @@ export function salary(job: Job): string {
 
 /** Papan karier resmi tempat iklan asli dimuat. */
 export const SOURCE: Record<string, string> = { greenhouse: 'Greenhouse', lever: 'Lever', smartrecruiters: 'SmartRecruiters', ashby: 'Ashby' };
-export const isReal = (job: Job) => job.source !== 'contoh';
+/** Iklan yang ditempel pengguna sendiri. */
+export const isOwn = (job: Job) => job.source === 'tempel';
+export const isReal = (job: Job) => job.source !== 'contoh' && !isOwn(job);
 
 export function place(job: Job): string {
   return [job.city, job.work_mode ? MODE[job.work_mode] : ''].filter(Boolean).join(', ');

@@ -14,6 +14,7 @@ interface Props {
 
 /** Cap jatuh ke kartu saat sebuah tahap selesai. Reanimated mengikuti pengaturan kurangi gerakan. */
 function StampMark({ label, tilt = -6, index }: Stamp & { index: number }) {
+  const t = useTheme();
   const drop = useSharedValue(0);
   useEffect(() => {
     drop.value = withDelay(index * 110, withTiming(1, { duration: 260, easing: Easing.out(Easing.back(1.6)) }));
@@ -23,8 +24,8 @@ function StampMark({ label, tilt = -6, index }: Stamp & { index: number }) {
     transform: [{ rotate: `${tilt}deg` }, { scale: 1.7 - drop.value * 0.7 }],
   }));
   return (
-    <Animated.View style={[{ borderWidth: 2, borderColor: '#8E0F32', borderRadius: 6, paddingHorizontal: 9, paddingVertical: 3 }, style]}>
-      <Txt v="label" style={{ color: '#8E0F32', fontFamily: font.display, fontSize: 15 }}>{label}</Txt>
+    <Animated.View style={[{ borderWidth: 2, borderColor: t.cardStamp, borderRadius: 6, paddingHorizontal: 9, paddingVertical: 3 }, style]}>
+      <Txt v="label" style={{ color: t.cardStamp, fontFamily: font.display, fontSize: 15 }}>{label}</Txt>
     </Animated.View>
   );
 }
@@ -40,7 +41,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * Elemen khas aplikasi: kartu kaca kuning pencari kerja yang terisi dari dokumen pengguna
+ * Elemen khas aplikasi: kartu kaca oranye pencari kerja yang terisi dari dokumen pengguna
  * dan menerima cap setiap kali agent menyelesaikan satu tahap.
  */
 export function KartuKarier({ number, name, title, lines = [], stamps = [], compact }: Props) {

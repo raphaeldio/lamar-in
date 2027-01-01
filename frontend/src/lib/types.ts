@@ -4,6 +4,8 @@ export type Product = 'apply_all' | 'simulator' | 'bundle';
 
 export interface Profile {
   name: string; headline: string; email: string; phone: string; city: string; education: string;
+  /** Untuk biodata di surat. Kosong pada profil lama. */
+  birth?: string; gender?: string; address?: string; marital_status?: string;
   years_experience: number;
   skills: { name: string; evidence: string }[];
   experiences: { title: string; company: string; period: string; summary: string }[];
@@ -15,6 +17,8 @@ export interface Job {
   id: string; title: string; company: string; city: string; work_mode: WorkMode;
   salary_min: number | null; salary_max: number | null; salary_text?: string; min_years: number | null;
   skills: string[]; description: string; email: string; url: string; source: string;
+  /** Hanya pada iklan yang ditempel: isinya menyebut biaya atau transfer. */
+  asks_fee?: boolean;
 }
 export interface Fit {
   /** null bila iklan terlalu sedikit memuat data yang penting bagi pengguna. */
@@ -49,8 +53,10 @@ export interface Session {
   id: string; status: 'collecting' | 'running' | 'waiting' | 'error' | 'done'; step: Step; error: string | null;
   profile: Profile | null; query: Query | null; results: Result[] | null; created: number;
   documents: Doc[]; applications: Application[]; entitled: { apply_all: boolean; simulator: boolean };
+  /** Tercentang saat hasil dibuka, dan saran posisi lain bila tidak ada yang lolos batas. */
+  preselected: string[]; suggestions: string[];
 }
-export interface SessionSummary { id: string; status: Session['status']; step: Step; query: Query | null; created: number; applied: number }
+export interface SessionSummary { id: string; status: Session['status']; step: Step; query: Query | null; created: number; applied: number; ready: number }
 export interface Me {
   name: string; phone: string; wa_opt_in: boolean; gmail: string | null;
   limits: { free_apply: number; threshold: number }; prices: Record<Product, number>;

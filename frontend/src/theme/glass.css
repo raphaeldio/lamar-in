@@ -1,31 +1,48 @@
 /* Bahan kaca. Komponen menandai diri dengan data-*, warna mengikuti data-theme di <html>. */
 :root {
-  --glass-top: rgba(255, 255, 255, 0.72);
-  --glass-low: rgba(255, 255, 255, 0.46);
-  --glass-solid: #f4f6fd;
+  --pen: #1400c3;
+  --glass-top: rgba(255, 254, 248, 0.86);
+  --glass-low: rgba(255, 253, 243, 0.58);
+  --glass-solid: #fffdf5;
   --rim: rgba(255, 255, 255, 0.95);
   --rim-low: rgba(255, 255, 255, 0.35);
   --glint: #ffffff;
   --sheen: rgba(255, 255, 255, 0.5);
-  --shade: rgba(35, 48, 110, 0.32);
-  --blur: blur(18px) saturate(165%);
-  --lens: rgba(255, 255, 255, 0.6);
-  --pen-glow: rgba(31, 63, 209, 0.55);
-  --scroll: rgba(35, 48, 110, 0.35);
+  --shade: rgba(20, 0, 110, 0.26);
+  --blur: blur(18px) saturate(140%);
+  --lens: rgba(255, 253, 245, 0.72);
+  --pen-glow: rgba(20, 0, 195, 0.45);
+  --scroll: rgba(20, 0, 195, 0.35);
 }
 [data-theme='dark'] {
-  --glass-top: rgba(58, 72, 122, 0.5);
-  --glass-low: rgba(22, 30, 62, 0.5);
-  --glass-solid: #1a2342;
-  --rim: rgba(255, 255, 255, 0.42);
-  --rim-low: rgba(255, 255, 255, 0.08);
-  --glint: rgba(214, 224, 255, 0.95);
-  --sheen: rgba(170, 190, 255, 0.14);
-  --shade: rgba(0, 0, 0, 0.6);
-  --blur: blur(22px) saturate(150%) brightness(0.8);
-  --lens: rgba(26, 35, 70, 0.68);
-  --pen-glow: rgba(157, 176, 255, 0.4);
-  --scroll: rgba(200, 212, 255, 0.35);
+  --pen: #ff7a40;
+  --glass-top: rgba(46, 32, 160, 0.55);
+  --glass-low: rgba(18, 8, 92, 0.6);
+  --glass-solid: #1c1078;
+  --rim: rgba(248, 242, 216, 0.4);
+  --rim-low: rgba(248, 242, 216, 0.08);
+  --glint: rgba(248, 242, 216, 0.9);
+  --sheen: rgba(150, 140, 255, 0.14);
+  --shade: rgba(0, 0, 0, 0.55);
+  --blur: blur(22px) saturate(140%) brightness(0.85);
+  --lens: rgba(18, 8, 92, 0.72);
+  --pen-glow: rgba(255, 78, 2, 0.4);
+  --scroll: rgba(248, 242, 216, 0.35);
+}
+
+/* Garis fokus hanya untuk pengguna keyboard, tidak muncul saat tombol diklik atau disentuh. */
+* { -webkit-tap-highlight-color: transparent; }
+:focus:not(:focus-visible) { outline: none; }
+:focus-visible:not(input):not(textarea) { outline: 3px solid var(--pen); outline-offset: 2px; }
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(80% 60% at 100% 0%, #fffaf0, transparent 70%), linear-gradient(160deg, #f8f2d8, #f6eecb);
+}
+[data-theme='dark'] .backdrop {
+  background: radial-gradient(80% 60% at 100% 0%, #1400c3, transparent 70%), linear-gradient(160deg, #0d0085, #080050);
 }
 
 * { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
@@ -78,15 +95,12 @@
   z-index: -1;
 }
 
-/* Kartu Karier: kaca kuning tebal dengan kilau foil dan kemiringan mengikuti penunjuk. */
+/* Kartu Karier: kaca oranye tebal dengan kilau dan kemiringan mengikuti penunjuk. */
 [data-glass='card'][data-glass] {
-  background-image: linear-gradient(155deg, rgba(255, 232, 138, 0.86), rgba(255, 207, 51, 0.72));
-}
-[data-theme='dark'] [data-glass='card'][data-glass] {
-  background-image: linear-gradient(155deg, #ffe07a, rgba(240, 192, 40, 0.94));
+  background-image: linear-gradient(155deg, #ff7534, #ff4e02 70%);
 }
 [data-glass='card']::after {
-  background: linear-gradient(115deg, transparent 20%, rgba(255, 120, 170, 0.5) 38%, rgba(120, 200, 255, 0.55) 48%, rgba(140, 255, 190, 0.45) 56%, transparent 74%);
+  background: linear-gradient(115deg, transparent 30%, rgba(248, 242, 216, 0.75) 48%, transparent 66%);
   background-size: 260% 100%;
   background-position: var(--foil, 30%) 0;
   opacity: 0.42;
@@ -148,3 +162,6 @@
   [data-tilt], [data-lift]:hover, [data-chip]:active { transform: none; }
   [data-slide], [data-button], [data-lift], [data-chip] { transition: none; }
 }
+
+/* Pergantian tema: layar lama diam di bawah, layar baru membuka dari tombolnya (lihat reveal.web.ts). */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }

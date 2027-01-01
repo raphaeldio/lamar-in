@@ -6,7 +6,6 @@ import { Banner, Button, Field, Loading, Page, Sheet, Txt } from '@/components/u
 import { api, forgetToken } from '@/lib/api';
 import { when } from '@/lib/format';
 import { enablePush, type PushState, pushState } from '@/lib/push';
-import { useScene } from '@/lib/scene';
 import { useAction, useData, useStore } from '@/lib/store';
 import type { Me } from '@/lib/types';
 import { space, useTheme } from '@/theme';
@@ -54,7 +53,6 @@ export default function SettingsScreen() {
   const { busy, run } = useAction();
   const [push, setPush] = useState<PushState | null>(null);
   const [confirming, setConfirming] = useState(false);
-  useScene(0.45);
 
   useEffect(() => { pushState().then(setPush); }, []);
   useEffect(() => {

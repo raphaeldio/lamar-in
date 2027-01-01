@@ -10,6 +10,8 @@ import { useAction, useStore } from '@/lib/store';
 import type { Application, Session } from '@/lib/types';
 import { radius, space, useTheme, useWide } from '@/theme';
 
+import { Guide } from './Guide';
+
 type Edit = { subject: string; body: string };
 
 export function Drafts({ session, aside }: { session: Session; aside: ReactNode }) {
@@ -36,7 +38,7 @@ export function Drafts({ session, aside }: { session: Session; aside: ReactNode 
     await api('POST', `/sessions/${session.id}/resume`, { step: 'approve', value: { application_ids: chosen.map((a) => a.id) } });
   });
 
-  const destination = !byEmail ? 'Perusahaan ini menerima lamaran lewat formulir di situsnya. Setelah disiapkan, salin surat dan buka situsnya dari halaman Lacak.'
+  const destination = !byEmail ? 'Perusahaan ini menerima lamaran lewat formulir di situsnya. Setelah disiapkan, Anda dipandu mengirimnya satu per satu.'
     : !gmail ? 'Mode simulasi: tidak ada email sungguhan yang keluar, dan balasan HR dibuat otomatis.'
     : me.demo_redirect ? `Dikirim dari ${me.gmail}. Mode demo mengalihkan semua email ke alamat uji, bukan ke perusahaan.`
       : `Dikirim dari ${me.gmail} langsung ke perusahaan.`;
@@ -66,14 +68,14 @@ export function Drafts({ session, aside }: { session: Session; aside: ReactNode 
                 style={(s) => [{ flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l, borderRadius: radius.m }, focusRing(t, (s as { focused?: boolean }).focused)]}>
                 <View style={{ flex: 1 }}>
                   <Txt v="strong">{a.job.title}</Txt>
-                  <Txt v="small" tone="soft">{a.job.company}{out ? ', tidak dikirim' : a.job.email ? '' : ', lewat situs perusahaan'}</Txt>
+                  <Txt v="small" tone="soft">{a.job.company}{out ? ', tidak dikirim' : a.job.email ? `, ke ${a.job.email}` : ', lewat situs perusahaan'}</Txt>
                 </View>
                 {shown ? <ChevronUp size={20} color={t.soft} /> : <ChevronDown size={20} color={t.soft} />}
               </Pressable>
               {shown ? (
                 <View style={{ padding: space.l, paddingTop: 0, gap: space.m }}>
                   <Field label="Subjek" value={textOf(a).subject} onChangeText={(subject) => edit(a, { subject })} maxLength={200} editable={!busy} />
-                  <Field label="Isi surat" value={textOf(a).body} onChangeText={(body) => edit(a, { body })} maxLength={8000} multiline editable={!busy} style={{ minHeight: 300, textAlignVertical: 'top' }} />
+                  <Field label="Isi surat" value={textOf(a).body} onChangeText={(body) => edit(a, { body })} maxLength={8000} multiline editable={!busy} style={{ minHeight: 460, textAlignVertical: 'top' }} />
                   <Button kind={out ? 'quiet' : 'plain'} label={out ? 'Sertakan lagi' : 'Jangan kirim yang ini'} onPress={() => setExcluded((e) => (out ? e.filter((x) => x !== a.id) : [...e, a.id]))} style={{ alignSelf: 'flex-start' }} />
                 </View>
               ) : null}
@@ -87,14 +89,16 @@ export function Drafts({ session, aside }: { session: Session; aside: ReactNode 
 
 export function Done({ session, aside }: { session: Session; aside: ReactNode }) {
   const router = useRouter();
-  const sent = session.applications.filter((a) => a.sent_at).length;
-  const rest = session.applications.filter((a) => ['manual', 'failed', 'unknown'].includes(a.status));
+  const manual = session.applications.filter((a) => a.status === 'manual');
+  const rest = session.applications.filter((a) => ['failed', 'unknown'].includes(a.status));
+  const sent = session.applications.filter((a) => !['draft', 'skipped', 'manual', 'failed', 'unknown'].includes(a.status)).length;
   return (
     <Page aside={aside}>
       <View style={{ gap: space.s }}>
-        <Txt v="title">{sent ? `${sent} lamaran terkirim` : 'Lamaran siap Anda kirim'}</Txt>
-        <Txt tone="soft">{sent ? 'Agent memantau balasan dan memberi tahu Anda begitu ada kabar.' : 'Buka Lacak untuk menyalin surat dan membuka formulir tiap perusahaan.'}</Txt>
+        <Txt v="title">{sent ? `${sent} lamaran terkirim` : manual.length ? 'Tinggal dikirim lewat situs' : 'Lamaran selesai diproses'}</Txt>
+        <Txt tone="soft">{manual.length ? `${manual.length} perusahaan hanya menerima lamaran lewat formulirnya. Ikuti langkah di bawah, satu per satu.` : 'Agent memantau balasan email dan memberi tahu Anda begitu ada kabar.'}</Txt>
       </View>
+      {manual.length ? <Guide apps={manual} /> : null}
       {rest.length ? (
         <Sheet>
           <Txt v="heading">Butuh perhatian Anda</Txt>
@@ -107,7 +111,7 @@ export function Done({ session, aside }: { session: Session; aside: ReactNode })
         </Sheet>
       ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-        <Button label="Lacak lamaran" onPress={() => router.push('/lacak')} />
+        <Button kind={manual.length ? 'quiet' : 'primary'} label="Lacak lamaran" onPress={() => router.push('/lacak')} />
         <Button kind="quiet" label="Atur notifikasi" onPress={() => router.push('/pengaturan')} />
       </View>
     </Page>

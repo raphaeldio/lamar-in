@@ -1,12 +1,12 @@
-import type { LucideIcon } from '@/components/icons';
+import { ChevronDown, ChevronUp, type LucideIcon } from '@/components/icons';
 import { type ReactNode, useState } from 'react';
 import {
   ActivityIndicator, Platform, Pressable, type PressableStateCallbackType, ScrollView, type StyleProp, Text, TextInput,
   type TextInputProps, type TextProps, View, type ViewProps, type ViewStyle,
 } from 'react-native';
 
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useInsets } from '@/lib/insets';
 import { useInFlow } from '@/lib/nav';
 import { BAR, font, mark, type Palette, radius, space, useTheme, useWide } from '@/theme';
 
@@ -38,8 +38,9 @@ export function Txt({ v = 'body', tone = 'ink', style, ...rest }: TextProps & { 
   );
 }
 
+/** Di web, glass.css menampilkan garis fokus hanya untuk keyboard. */
 export function focusRing(t: Palette, focused?: boolean): ViewStyle {
-  return focused ? { outlineColor: t.pen, outlineWidth: 3, outlineStyle: 'solid', outlineOffset: 2 } as ViewStyle : {};
+  return focused && Platform.OS !== 'web' ? { outlineColor: t.pen, outlineWidth: 3, outlineStyle: 'solid', outlineOffset: 2 } as ViewStyle : {};
 }
 
 interface ButtonProps {
@@ -82,6 +83,27 @@ export function Glass({ children, style, picked, lift }: { children: ReactNode; 
     <View {...mark({ glass: picked ? 'picked' : 'panel', ...(lift ? { lift: '' } : {}) })} style={[{ borderRadius: radius.m }, Platform.OS === 'web' ? null : { backgroundColor: t.sheet }, style]}>
       {children}
     </View>
+  );
+}
+
+/** Panel yang isinya dilipat. Ringkasannya cukup dibaca tanpa membuka. */
+export function Fold({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+  const t = useTheme();
+  const [open, setOpen] = useState(false);
+  const Icon = open ? ChevronUp : ChevronDown;
+  return (
+    <Glass>
+      <Pressable
+        accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} onPress={() => setOpen(!open)}
+        style={(s) => [{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.l, paddingHorizontal: 20, borderRadius: radius.m }, focusRing(t, (s as WebState).focused)]}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Txt v="strong">{title}</Txt>
+          <Txt v="small" tone="soft">{summary}</Txt>
+        </View>
+        <Icon size={20} color={t.soft} />
+      </Pressable>
+      {open ? <View style={{ padding: 20, paddingTop: 0, gap: space.l }}>{children}</View> : null}
+    </Glass>
   );
 }
 
@@ -179,7 +201,7 @@ export function Loading({ label = 'Memuat' }: { label?: string }) {
 export function Page({ children, aside, footer, narrow }: { children: ReactNode; aside?: ReactNode; footer?: ReactNode; narrow?: boolean }) {
   const wide = useWide();
   const inFlow = useInFlow();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const [footerHeight, setFooterHeight] = useState(0);
   const inner: ViewStyle = { width: '100%', maxWidth: !aside && narrow ? 680 : 1080, alignSelf: 'center', paddingHorizontal: wide ? space.xl : space.l };
   const top = insets.top + space.m + BAR + (wide ? space.xxl : 20);

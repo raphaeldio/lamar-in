@@ -1,7 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -12,6 +13,8 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.8-flash"
+    # Dipisah koma. Dipakai berurutan bila model utama penuh, habis kuota, atau tidak tersedia.
+    gemini_fallback_models: str = "gemini-3.5-flash-lite,gemini-3.1-flash-lite"
     gemini_embed_model: str = "gemini-embedding-2"
 
     google_client_id: str = ""
@@ -27,6 +30,8 @@ class Settings(BaseSettings):
     # live: lowongan asli dari papan resmi. sample: lowongan fiktif, seluruh alur email bisa didemokan.
     job_source: Literal["live", "sample"] = "live"
     jooble_api_key: str = ""
+    # Tiap negara punya indeks sendiri. Dibatasi ke domain Jooble karena kunci ikut di URL.
+    jooble_host: Annotated[str, Field(pattern=r"^([a-z]{2}\.)?jooble\.org$")] = "jooble.org"
 
     frontend_url: str = "http://localhost:8081"
     backend_url: str = "http://localhost:8000"
@@ -48,6 +53,11 @@ class Settings(BaseSettings):
     price_bundle: int = 39_000
     max_upload_bytes: int = 10 * 1024 * 1024
     max_documents: int = 8
+
+    @property
+    def gemini_models(self) -> list[str]:
+        names = [self.gemini_model, *self.gemini_fallback_models.split(",")]
+        return list(dict.fromkeys(n.strip() for n in names if n.strip()))
 
     @property
     def gmail_ready(self) -> bool:

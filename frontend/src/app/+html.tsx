@@ -14,8 +14,8 @@ try {
 } catch (e) {}`;
 
 const base = `
-body { background: #DCE4FB; }
-[data-theme=dark] body { background: #0A0F22; }`;
+body { background: #F8F2D8; }
+[data-theme=dark] body { background: #0B0066; }`;
 
 export default function Root({ children }: PropsWithChildren) {
   const { headNodes, bodyNodes, htmlAttributes, bodyAttributes } = useServerDocumentContext();
@@ -24,8 +24,8 @@ export default function Root({ children }: PropsWithChildren) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#C3D0FF" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#070B1D" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#F8F2D8" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#0B0066" media="(prefers-color-scheme: dark)" />
         <meta name="color-scheme" content="light dark" />
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

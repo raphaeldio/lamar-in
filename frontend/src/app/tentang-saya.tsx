@@ -7,7 +7,6 @@ import { NO_ANSWERS, PreferenceForm, TONE } from '@/components/Preferences';
 import { Banner, Button, focusRing, Loading, Meter, Page, Sheet, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { when } from '@/lib/format';
-import { useScene } from '@/lib/scene';
 import { useAction, useData, useStore } from '@/lib/store';
 import type { Answers, Preferences } from '@/lib/types';
 import { radius, space, useTheme } from '@/theme';
@@ -25,7 +24,6 @@ export default function AboutMe() {
   const { data: p, error } = useData<Preferences>('/preferences');
   const [edits, setEdits] = useState<Answers | null>(null);
   const [confirming, setConfirming] = useState(false);
-  useScene(0.45);
 
   if (!p) return error ? <Page narrow><Txt v="title">Tentang Anda</Txt><Txt tone="soft">{error.message}</Txt></Page> : <Loading />;
   const widest = Math.max(...p.weights.map((w) => w.share));

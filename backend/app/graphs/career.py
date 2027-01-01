@@ -9,7 +9,8 @@ from langgraph.types import Command, interrupt
 from .. import personal
 from ..core import Core
 from ..db import new_id
-from ..matching import build_results
+from ..letter import compose
+from ..matching import build_results, default_picks, is_own
 from ..schemas import JobQuery, Profile
 from ..services.ai import UserError
 from ..services.email import SendRejected, SendUncertain
@@ -27,6 +28,7 @@ class CareerState(TypedDict, total=False):
     profile: dict
     query: dict
     candidates: list[dict]
+    own: list[dict]
     selected: list[str]
     approved: list[str]
 
@@ -41,23 +43,35 @@ def build_career_graph(core: Core, checkpointer):
     def results_of(state: CareerState) -> list[dict]:
         return db.one("SELECT results FROM sessions WHERE id=?", state["session_id"])["results"] or []
 
+    def pick_limit(state: CareerState) -> int | None:
+        paid = core.payments.entitled(state["user_id"], state["session_id"], "apply_all")
+        return None if paid else core.settings.free_apply_limit
+
     async def parse_documents(state: CareerState):
+        # Pencarian baru dengan CV yang sama membawa profil yang sudah diperiksa pengguna.
+        if known := db.one("SELECT profile FROM sessions WHERE id=?", state["session_id"])["profile"]:
+            return {"profile": known}
         files = core.documents(state["session_id"])
         progress(state, "parse_documents", f"{len(files)} dokumen")
         profile = (await core.ai.extract_profile(files)).model_dump()
         db.update("sessions", state["session_id"], profile=profile)
         return {"profile": profile}
 
-    async def confirm_profile(state: CareerState):
+    async def confirm_profile(state: CareerState) -> Command[Literal["parse_documents", "search_jobs"]]:
         answer = interrupt({"type": "confirm_profile"})
+        if answer["action"] == "reread":
+            db.update("sessions", state["session_id"], profile=None)
+            return Command(goto="parse_documents")
         db.update("sessions", state["session_id"], profile=answer["profile"], query=answer["query"])
-        return {"profile": answer["profile"], "query": answer["query"]}
+        return Command(goto="search_jobs", update={"profile": answer["profile"], "query": answer["query"]})
 
     async def search_jobs(state: CareerState):
         progress(state, "search_jobs", state["query"]["title"])
         profile, query = Profile(**state["profile"]), JobQuery(**state["query"])
         found = await core.jobs.search(query)
-        return {"candidates": await core.ai.shortlist(profile, query, found) if found else []}
+        picked = await core.ai.shortlist(profile, query, found) if found else []
+        # Lowongan yang ditempel pengguna selalu ikut dinilai, tanpa melewati penyaringan.
+        return {"candidates": picked + state.get("own", [])}
 
     async def score_jobs(state: CareerState):
         jobs = state["candidates"]
@@ -79,18 +93,24 @@ def build_career_graph(core: Core, checkpointer):
     async def select_jobs(state: CareerState) -> Command[Literal["search_jobs", "check_entitlement"]]:
         answer = interrupt({"type": "select_jobs"})
         if answer["action"] == "search":
+            own = [r["job"] for r in results_of(state) if is_own(r)]
             db.update("sessions", state["session_id"], query=answer["query"], results=None)
-            return Command(goto="search_jobs", update={"query": answer["query"]})
-        # Yang dipilih dibandingkan dengan yang terlihat tetapi dilewati.
-        personal.learn_choice(db, state["user_id"], f"{state['session_id']}-pick", "Dari lowongan yang Anda pilih",
-                              [r["job"] for r in personal.shown(results_of(state))], set(answer["job_ids"]),
-                              state["profile"], state["query"])
+            return Command(goto="search_jobs", update={"query": answer["query"], "own": own})
+        # Yang dipilih dibandingkan dengan yang terlihat tetapi dilewati. Centang bawaan bukan keputusan pengguna.
+        # Lowongan yang ditempel sendiri juga bukan pilihan di antara hasil pencarian.
+        every = results_of(state)
+        results = [r for r in every if not is_own(r)]
+        found = set(answer["job_ids"]) - {r["job"]["id"] for r in every if is_own(r)}
+        if found != set(default_picks(results, pick_limit(state))):
+            personal.learn_choice(db, state["user_id"], f"{state['session_id']}-pick", "Dari lowongan yang Anda pilih",
+                                  [r["job"] for r in personal.shown(results)], found,
+                                  state["profile"], state["query"])
         return Command(goto="check_entitlement", update={"selected": answer["job_ids"]})
 
     async def check_entitlement(state: CareerState) -> Command[
             Literal["draft_applications", "select_jobs", "check_entitlement"]]:
-        free = len(state["selected"]) <= core.settings.free_apply_limit
-        if free or core.payments.entitled(state["user_id"], state["session_id"], "apply_all"):
+        limit = pick_limit(state)
+        if limit is None or len(state["selected"]) <= limit:
             return Command(goto="draft_applications")
         answer = interrupt({"type": "paywall", "count": len(state["selected"])})
         return Command(goto="check_entitlement" if answer["action"] == "paid" else "select_jobs")
@@ -103,11 +123,14 @@ def build_career_graph(core: Core, checkpointer):
         done = len(chosen) - len(todo)
         progress(state, "draft_applications", f"{done} dari {len(chosen)}")
 
+        documents = db.all("SELECT kind, filename FROM documents WHERE session_id=? ORDER BY created",
+                           state["session_id"])
         style = personal.letter_style(personal.load(db, state["user_id"]))
 
         async def write(result: dict) -> None:
             nonlocal done
-            draft = await core.ai.draft(profile, result["job"], style)
+            parts = await core.ai.draft(profile, result["job"], style)
+            draft = compose(profile, result["job"], parts, documents, style["tone"])
             db.insert("applications", ignore=True, id=new_id(), user_id=state["user_id"],
                       session_id=state["session_id"], job_id=result["job"]["id"], job=result["job"],
                       score=result["score"], subject=draft.subject[:200], body=draft.body[:8000], status="draft")
@@ -181,7 +204,6 @@ def build_career_graph(core: Core, checkpointer):
         g.add_node(node.__name__, node)
     g.add_edge(START, "parse_documents")
     g.add_edge("parse_documents", "confirm_profile")
-    g.add_edge("confirm_profile", "search_jobs")
     g.add_edge("search_jobs", "score_jobs")
     g.add_edge("score_jobs", "personalize")
     g.add_edge("personalize", "select_jobs")
